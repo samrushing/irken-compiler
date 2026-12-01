@@ -113,5 +113,6 @@
       (for-list ext v
 	(tree/insert! m string-cmp ext k)))
     (lambda (ext)
-      (tree/member m string-cmp ext))
+      ;; the table is all lower-case: match "HEIC", "Jpg", etc. too.
+      (tree/member m string-cmp (downcase ext)))
     ))
