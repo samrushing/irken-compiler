@@ -4,7 +4,7 @@
 (require "lib/codecs/hex.scm")
 
 ;; to prepare:
-;;    $ ffi/gen/genffi -gen ffi/sodium.ffi
+;;    $ python3 util/gen_ffis.py sodium
 ;;    $ sudo cp ffi/sodium_ffi.scm /usr/local/lib/irken/ffi/
 ;;
 ;; to build:

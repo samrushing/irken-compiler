@@ -209,7 +209,11 @@ if irkbin != 'compile':
     )
 
 compiler = 'self/irken-stage1'
-exec(open('util/gen_ffis.py').read())
+import gen_ffis
+step ('compiling genffi (native)...')
+gen_ffis.build_genffi (compiler)
+step ('generating platform-dependent FFI interfaces...')
+gen_ffis.gen_ffis (jobs=ffi_jobs)
 
 def diff (p0, p1):
     p0, p1 = tweak (p0), tweak (p1)

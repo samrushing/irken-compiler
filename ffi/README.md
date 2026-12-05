@@ -38,16 +38,20 @@ headers, so a copy generated elsewhere can be quietly wrong (RTLD_LOCAL
 is 4 on macOS and 0 on Linux).  Only two are kept in the repository:
 `libc` and `stdio`, which the bytecode bootstrap compiler needs before
 genffi exists.  The bootstrap generates `posix`, `socket`, `kqueue` or
-`epoll`, `sodium`, `zlib`, `dl` and `p256_ecdsa` for you (see
-`util/gen_ffis.py`; one whose headers aren't installed is skipped).
+`epoll`, `sodium`, `zlib`, `dl`, `p256_ecdsa` and `p384_ecdsa` for you
+(one whose headers aren't installed is skipped).
 
-Anything else (`vari`, `bearssl`, `decaf`, or your own) you generate
-yourself, once a bootstrap has built genffi:
+`util/gen_ffis.py` does that, and runs on its own too (from the top of
+the tree, after a bootstrap; it builds genffi if it isn't there):
 
-    $ IRKENLIB=. ffi/gen/genffi -gen ffi/decaf.ffi
+    $ python3 util/gen_ffis.py              # the bootstrap's set, again
+    $ python3 util/gen_ffis.py sodium       # after editing ffi/sodium.ffi
+    $ python3 util/gen_ffis.py decaf vari   # ones the bootstrap doesn't make
 
-which writes `ffi/decaf_ffi.scm`.  `util/install.py` copies every
-`ffi/*_ffi.scm` it finds, so install after generating.
+Anything the bootstrap doesn't generate (`vari`, `bearssl`, `decaf`, or
+your own) is made this way: `ffi/decaf.ffi` becomes `ffi/decaf_ffi.scm`.
+`util/install.py` copies every `ffi/*_ffi.scm` it finds, so install
+after generating.
 
 
 FFI Generator

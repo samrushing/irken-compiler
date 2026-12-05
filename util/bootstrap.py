@@ -145,4 +145,8 @@ t_start = time.time()
 def step (msg):
     print ('[%5.1fs] %s' % (time.time() - t_start, msg))
 compiler = 'self/compile'
-exec(open('util/gen_ffis.py').read())
+import gen_ffis
+step ('compiling genffi (native)...')
+gen_ffis.build_genffi (compiler)
+step ('generating platform-dependent FFI interfaces...')
+gen_ffis.gen_ffis (jobs=6)

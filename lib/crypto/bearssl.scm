@@ -3,9 +3,9 @@
 (require-ffi 'bearssl)
 
 ;; the interface, ffi/bearssl_ffi.scm, depends on this machine's headers,
-;;  so it isn't in the repository: generate it (after a bootstrap has
-;;  built genffi), from the top of the tree:
-;;    $ IRKENLIB=. ffi/gen/genffi -gen ffi/bearssl.ffi
+;;  so it isn't in the repository: generate it, from the top of the tree
+;;  (after a bootstrap):
+;;    $ python3 util/gen_ffis.py bearssl
 ;;  (and run util/install.py again, if you use an installed compiler).
 ;;  BearSSL isn't usually installed: first point the paths in
 ;;  ffi/bearssl.ffi at your build of it.

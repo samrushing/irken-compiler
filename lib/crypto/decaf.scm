@@ -5,9 +5,9 @@
 (require-ffi 'decaf)
 
 ;; the interface, ffi/decaf_ffi.scm, depends on this machine's headers,
-;;  so it isn't in the repository: generate it (after a bootstrap has
-;;  built genffi), from the top of the tree:
-;;    $ IRKENLIB=. ffi/gen/genffi -gen ffi/decaf.ffi
+;;  so it isn't in the repository: generate it, from the top of the tree
+;;  (after a bootstrap):
+;;    $ python3 util/gen_ffis.py decaf
 ;;  (and run util/install.py again, if you use an installed compiler).
 ;;  this needs libdecaf (ed448goldilocks) and its headers.
 
