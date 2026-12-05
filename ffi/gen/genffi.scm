@@ -373,6 +373,7 @@
   (match (scan-for-meta exp) with
     (sexp:list ((sexp:symbol iface _) . lists) _) ;; lists := (list sexp)
     -> (let ((includes '())
+             (dll '())
              (cflags '())
              (lflags '())
              (structs '())
@@ -391,6 +392,10 @@
              (append! sigs (map sexp->symbol obs)))
            (when-maybe obs (sexp-starting-with 'includes list)
              (append! includes (map sexp->string obs)))
+           ;; (dll "path"): the shared library for the bytecode VM to
+           ;;  dlopen (see lib/vmffi.scm), passed through to the interface.
+           (when-maybe obs (sexp-starting-with 'dll list)
+             (append! dll (map sexp->string obs)))
            (when-maybe obs (sexp-starting-with 'cflags list)
              (append! cflags (map sexp->string obs)))
            (when-maybe obs (sexp-starting-with 'lflags list)
@@ -400,6 +405,7 @@
            )
          {iface=iface
           includes=includes
+          dll=dll
           cflags=cflags
           lflags=lflags
           structs=structs
@@ -742,6 +748,10 @@
           (for-list include iface.includes
             (stdio/write iface-file (format (string include) " ")))
           (stdio/write iface-file ")\n")
+          ;; (lib/ctype.scm reads exactly one dll string.)
+          (match iface.dll with
+            (path . _) -> (begin (stdio/write iface-file (format "(dll " (string path) ")\n")) #u)
+            ()         -> #u)
           (stdio/write iface-file "(cflags ")
           (for-list cflag iface.cflags
             (stdio/write iface-file (format (string cflag) " ")))
