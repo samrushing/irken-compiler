@@ -1,0 +1,13 @@
+;; -*- Mode: Irken -*-
+
+;; P-384 ECDSA signing and ECDH, from include/p384.  p384_ec.c is compiled
+;;   directly into any program that uses this interface.
+
+(p384_ecdsa
+ (includes "p384/p384_ec.h")
+ (cflags "-I$IRKENLIB/include")
+ (lflags "$IRKENLIB/include/p384/p384_ec.c")
+ (constants)
+ (structs)
+ (sigs p384_ecdsa_sign p384_public_key p384_ecdh)
+ )
