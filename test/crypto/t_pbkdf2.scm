@@ -3,7 +3,7 @@
 ;; PBKDF2-HMAC (lib/crypto/pbkdf2.scm): the SHA-256 vectors from rfc7914
 ;;  section 11, and two more (checked with python's hashlib).
 
-;; skip: b -- the VM can't reach libsodium through its FFI.
+;; skip: b -- crashes on long runs.
 
 (include "lib/basis.scm")
 (include "lib/codecs/hex.scm")

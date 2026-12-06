@@ -4,6 +4,7 @@
  (includes "sodium.h")
  (cflags (%platform Darwin "-I/opt/homebrew/include" else "-I/usr/local/include"))
  (lflags (%platform Darwin "-L/opt/homebrew/lib -lsodium" else "-L/usr/local/lib -lsodium"))
+ (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so.23"))
  (constants crypto_hash_sha256_BYTES crypto_hash_sha512_BYTES
             crypto_pwhash_SALTBYTES crypto_pwhash_BYTES_MIN
             crypto_pwhash_OPSLIMIT_INTERACTIVE
