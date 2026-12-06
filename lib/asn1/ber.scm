@@ -217,8 +217,10 @@
     n acc -> (base128 (>> n 7) (list:cons (logior #x80 (logand n #x7f)) acc))
     )
 
+  ;; (a zero element is one zero byte, e.g. secp384r1, 1.3.132.0.34)
   (define make-oid
     ()        acc -> acc
+    (0 . tl)  acc -> (make-oid tl (append acc (list 0)))
     (hd . tl) acc -> (make-oid tl (append acc (base128 hd '())))
     )
 
