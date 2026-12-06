@@ -2,14 +2,16 @@
 
 ;; XXX would be nice to have a generic 'memoize' feature!
 
+;; dlopen() and dlsym() want C strings: an Irken string isn't
+;;  zero-terminated.  (zero-terminate leaves one that already is alone.)
 (define (vm-dlopen name)
-  (%%vminsn (string -> (cref void)) 'dlopen name))
+  (%%vminsn (string -> (cref void)) 'dlopen (zero-terminate name)))
 
 (define (vm-dlsym0 name)
-  (%%vminsn (string -> (cref void)) 'dlsym0 name))
+  (%%vminsn (string -> (cref void)) 'dlsym0 (zero-terminate name)))
 
 (define (vm-dlsym handle name)
-  (%%vminsn ((cref void) string -> (cref void)) 'dlsym handle name))
+  (%%vminsn ((cref void) string -> (cref void)) 'dlsym handle (zero-terminate name)))
 
 (define vm-get-lib-handle
   (let ((libs (tree:empty)))
