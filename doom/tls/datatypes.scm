@@ -111,7 +111,35 @@
   (post-hsk-auth          49) ;; [[this document]]
   (sigalgs-cert           50) ;; [[this document]]
   (key-share              51) ;; [[this document]]
+  ;; the rest only have names here, for printing a ClientHello.
+  (ec-point-formats       11)    ;; RFC 8422 (TLS 1.2)
+  (status-request-v2      17)    ;; RFC 6961
+  (encrypt-then-mac       22)    ;; RFC 7366 (TLS 1.2)
+  (extended-master-secret 23)    ;; RFC 7627 (TLS 1.2)
+  (compress-certificate   27)    ;; RFC 8879
+  (record-size-limit      28)    ;; RFC 8449
+  (delegated-credential   34)    ;; RFC 9345
+  (session-ticket         35)    ;; RFC 5077 (TLS 1.2)
+  (quic-transport-params  57)    ;; RFC 9000
+  (application-settings   #x44cd) ;; ALPS (Chrome; was #x4469)
+  (encrypted-client-hello #xfe0d) ;; draft-ietf-tls-esni
+  (renegotiation-info     #xff01) ;; RFC 5746 (TLS 1.2)
   )
+
+;; GREASE (RFC 8701): reserved values like #x0a0a and #x1a1a that
+;;  clients put among the real ones, to keep servers honest about
+;;  ignoring what they don't know.
+(define (grease? v)
+  (and (= (logand v #x0f0f) #x0a0a)
+       (= (>> v 8) (logand v #xff))))
+
+;; a code point as a string: its name, "grease", or <kind>-x<hex>.
+(define (code->string v kind lookup)
+  (match (lookup v) with
+    (maybe:yes name) -> name
+    (maybe:no)       -> (if (grease? v)
+                            "grease"
+                            (format kind "-x" (zpad 4 (hex v))))))
 
 (datatype tlsext
   (:server-names (list string))
@@ -172,13 +200,23 @@
   (rsa-pss-pss-sha512     #x080b)
   (rsa-pkcs1-sha1         #x0201)
   (ecdsa-sha1             #x0203)
+  ;; FIPS 204 (draft-ietf-tls-mldsa): post-quantum.  names only, for now.
+  (mldsa44                #x0904)
+  (mldsa65                #x0905)
+  (mldsa87                #x0906)
+  ;; RFC 8734
+  (ecdsa-brainpoolP256r1tls13-sha256 #x081a)
+  (ecdsa-brainpoolP384r1tls13-sha384 #x081b)
+  (ecdsa-brainpoolP512r1tls13-sha512 #x081c)
   )
 
 (define (sigalg->string alg)
-  (match (alist/lookup sigalg-rev-alist alg) with
-    (maybe:yes name) -> (format (sym (sigalg->name name)))
-    (maybe:no)       -> (format "unknown-sigalg-x" (hex alg))
-    ))
+  (code->string
+   alg "unknown-sigalg"
+   (lambda (v)
+     (match (alist/lookup sigalg-rev-alist v) with
+       (maybe:yes name) -> (maybe:yes (format (sym (sigalg->name name))))
+       (maybe:no)       -> (maybe:no)))))
 
 ;; --- cipher suites ---
 
@@ -190,11 +228,33 @@
   (aes-128-ccm-8-sha256     #x1305)
   )
 
+;; TLS 1.2 suites, which clients still offer: names only.
+(define tls12-suite-name
+  #xc02b -> (maybe:yes "tls12-ecdhe-ecdsa-aes128-gcm-sha256")
+  #xc02c -> (maybe:yes "tls12-ecdhe-ecdsa-aes256-gcm-sha384")
+  #xc02f -> (maybe:yes "tls12-ecdhe-rsa-aes128-gcm-sha256")
+  #xc030 -> (maybe:yes "tls12-ecdhe-rsa-aes256-gcm-sha384")
+  #xcca8 -> (maybe:yes "tls12-ecdhe-rsa-chacha20-poly1305")
+  #xcca9 -> (maybe:yes "tls12-ecdhe-ecdsa-chacha20-poly1305")
+  #xc009 -> (maybe:yes "tls12-ecdhe-ecdsa-aes128-cbc-sha")
+  #xc00a -> (maybe:yes "tls12-ecdhe-ecdsa-aes256-cbc-sha")
+  #xc013 -> (maybe:yes "tls12-ecdhe-rsa-aes128-cbc-sha")
+  #xc014 -> (maybe:yes "tls12-ecdhe-rsa-aes256-cbc-sha")
+  #x009c -> (maybe:yes "tls12-rsa-aes128-gcm-sha256")
+  #x009d -> (maybe:yes "tls12-rsa-aes256-gcm-sha384")
+  #x002f -> (maybe:yes "tls12-rsa-aes128-cbc-sha")
+  #x0035 -> (maybe:yes "tls12-rsa-aes256-cbc-sha")
+  #x000a -> (maybe:yes "tls12-rsa-3des-ede-cbc-sha")
+  #x00ff -> (maybe:yes "tls12-empty-renegotiation-info-scsv")
+  _      -> (maybe:no))
+
 (define (suite->string val)
-  (match (alist/lookup cipher-suite-rev-alist val) with
-    (maybe:yes name) -> (format (sym (cipher-suite->name name)))
-    (maybe:no)       -> (format "unknown-suite-x" (zpad 4 (hex val)))
-    ))
+  (code->string
+   val "unknown-suite"
+   (lambda (v)
+     (match (alist/lookup cipher-suite-rev-alist v) with
+       (maybe:yes name) -> (maybe:yes (format (sym (cipher-suite->name name))))
+       (maybe:no)       -> (tls12-suite-name v)))))
 
 ;; --- key exchange ---
 
@@ -212,14 +272,31 @@
   (ffdhe6144 #x0103)
   (ffdhe8192 #x0104)
   ;; Hybrid (draft-ietf-tls-ecdhe-mlkem)
-  (x25519mlkem768 #x11EC)
+  (secp256r1mlkem768 #x11EB)
+  (x25519mlkem768    #x11EC)
+  (secp384r1mlkem1024 #x11ED)
+  ;; ML-KEM alone (draft-ietf-tls-mlkem)
+  (mlkem512  #x0200)
+  (mlkem768  #x0201)
+  (mlkem1024 #x0202)
+  ;; the pre-standard Kyber hybrid (Chrome 124-130)
+  (x25519kyber768draft00 #x6399)
   )
 
 (define (named-group->string g)
-  (match (alist/lookup named-group-rev-alist g) with
-    (maybe:yes name) -> (format (sym (named-group->name name)))
-    (maybe:no)       -> (format "unknown-group-x" (hex g))
-    ))
+  (code->string
+   g "unknown-group"
+   (lambda (v)
+     (match (alist/lookup named-group-rev-alist v) with
+       (maybe:yes name) -> (maybe:yes (format (sym (named-group->name name))))
+       (maybe:no)       -> (maybe:no)))))
+
+(define tls-version->string
+  #x0304 -> "tls1.3"
+  #x0303 -> "tls1.2"
+  #x0302 -> "tls1.1"
+  #x0301 -> "tls1.0"
+  v      -> (code->string v "unknown-version" (lambda (v) (maybe:no))))
 
 ;; --- state machine ---
 

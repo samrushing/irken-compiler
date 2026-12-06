@@ -398,13 +398,15 @@
 (define (other-extension->sexp etype data)
   (match (alist/lookup tlsext-type-rev-alist etype) with
     (maybe:yes ext) -> (sexp (sym (tlsext-type->name ext)) (string (string->hex data)))
-    (maybe:no)      -> (sexp (sym 'other) (sexp:int etype null-src) (string (string->hex data)))
+    (maybe:no)      -> (if (grease? etype)
+                           (sexp (sym 'grease) (sexp:int etype null-src) (string (string->hex data)))
+                           (sexp (sym 'other) (sexp:int etype null-src) (string (string->hex data))))
     ))
 
 (define extension->sexp
   (tlsext:server-names names)          -> (sexp1 'server-names (map make-sexp-string names))
-  (tlsext:supported-groups groups)     -> (sexp1 'supported-groups (map make-sexp-int groups))
-  (tlsext:supported-versions versions) -> (sexp1 'supported-versions (map make-sexp-int versions))
+  (tlsext:supported-groups groups)     -> (sexp1 'supported-groups (map make-sexp-string (map named-group->string groups)))
+  (tlsext:supported-versions versions) -> (sexp1 'supported-versions (map make-sexp-string (map tls-version->string versions)))
   (tlsext:sigalgs algos)               -> (sexp1 'signature-algorithms (map make-sexp-string (map sigalg->string algos)))
   (tlsext:psk-kex-modes modes)         -> (sexp1 'psk-kex-modes (map make-sexp-int modes))
   (tlsext:sigalgs-cert algos)          -> (sexp1 'sigalgs-cert (map make-sexp-string (map sigalg->string algos)))
