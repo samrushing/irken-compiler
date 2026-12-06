@@ -211,6 +211,8 @@
   (ffdhe4096 #x0102)
   (ffdhe6144 #x0103)
   (ffdhe8192 #x0104)
+  ;; Hybrid (draft-ietf-tls-ecdhe-mlkem)
+  (x25519mlkem768 #x11EC)
   )
 
 (define (named-group->string g)

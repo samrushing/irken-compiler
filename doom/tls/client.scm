@@ -4,8 +4,8 @@
 ;; TLS-1.3 client, RFC 8446
 ;; ------------------------------
 ;;
-;; key exchange: X25519, secp256r1, secp384r1 (a key share for each, so the server
-;;  needn't ask with HelloRetryRequest)
+;; key exchange: X25519MLKEM768, X25519, secp256r1, secp384r1 (a key
+;;  share for each, so the server needn't ask with HelloRetryRequest)
 ;; cipher suites: chacha20-poly1305-sha256 (and aes-256-gcm-sha384, see below)
 ;; server signatures: ecdsa-secp256r1-sha256, ecdsa-secp384r1-sha384,
 ;;   ed25519, rsa-pss-rsae-sha{256,384,512}
@@ -112,7 +112,8 @@
         (maxfraglen (<< 1 14))
         (state (tlsc-state:wait-sh))
         ;; in order of preference.
-        (kexes (list (make-kex (named-group:x25519))
+        (kexes (list (make-kex (named-group:x25519mlkem768))
+                     (make-kex (named-group:x25519))
                      (make-kex (named-group:secp256r1))
                      (make-kex (named-group:secp384r1))))
         (kex (make-kex (named-group:x25519))) ;; the one the server chooses

@@ -4,8 +4,9 @@
 ;; TLS-1.3, RFC 8446
 ;; -----------------
 ;;
-;; supported diffie-hellman groups:
-;; X25519, X448
+;; supported key exchange groups:
+;; X25519MLKEM768 (hybrid post-quantum), X25519, secp384r1
+;;  (X448 is waiting on libdecaf, see ED448 below)
 ;;
 ;; supported signature algorithms (i.e., cert key types):
 ;; RSA (currently unsafe & slow), Ed25519, Ed448, ecdsa-secp256r1-sha256,
@@ -42,7 +43,8 @@
         (cipher-suite:aes-256-gcm-sha384)))
 
 (define kex-priority-list
-  (list (named-group:x25519)
+  (list (named-group:x25519mlkem768)
+        (named-group:x25519)
         (named-group:secp384r1)
 	;; ED448
         ;; (named-group:x448)
@@ -115,7 +117,7 @@
              -> (begin
                   (set! client-share pair.kex)
                   (set! kex (make-kex pair.group))
-                  (kex.gen) #t)
+                  #t)
              (maybe:no)       -> #f)
         _ -> #f
         ))
@@ -227,12 +229,14 @@
 
     (define (send-server-hello ch-pkt ch version)
       (let ((suite (select-suite suite-priority-list ch.suites))
+            ;; our key share, and the secret.
+            (accepted (kex.accept client-share))
             (sh {random = (RNG 32)
                  sessid = ch.sessid
                  suite = suite
                  exts = (list (tlsext:supported-versions (list version)) ;; only one
-                              (tlsext:key-share {group=(named-group->int kex.group) kex=(kex.get-pub)}))})
-            (shared-key (kex.gen-shared client-share))
+                              (tlsext:key-share {group=(named-group->int kex.group) kex=accepted.pub}))})
+            (shared-key accepted.secret)
             (server-hello (pack-hsk (tls-hsk-type:server-hello) (pack-server-hello sh)))
             (enc-exts (pack-hsk (tls-hsk-type:enc-exts) (pack-enc-exts extensions-to-push)))
             (cert (pack-hsk (tls-hsk-type:cert) (put-cert certs))))
