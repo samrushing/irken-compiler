@@ -1,11 +1,13 @@
 ;; -*- Mode: Irken -*-
 
-;; generate a P-256 key and a self-signed certificate for it, for use
-;;  with demo/h2/serve.scm (or any TLS server).
+;; generate a P-256 (or P-384) key and a self-signed certificate for
+;;  it, for use with demo/h2/serve.scm (or any TLS server).
 ;;
-;; $ demo/crypto/gencert [-cn localhost] [-days 365] [-key key.pem] [-cert cert.pem] [-k]
+;; $ demo/crypto/gencert [-cn localhost] [-days 365] [-key key.pem] [-cert cert.pem]
+;;     [-curve p256|p384] [-k]
 ;;
-;; -k: keep (re-use) the existing key in key.pem, and only write a new cert.
+;; -k: keep (re-use) the existing key in key.pem (either curve), and only
+;;  write a new cert.
 ;;
 ;; key.pem is PKCS#8 (what `openssl genpkey` writes), and cert.pem is an
 ;;  X.509 v3 certificate with:
@@ -27,12 +29,10 @@
 (require "lib/crypto/sodium.scm")
 (require "lib/crypto/pem.scm")
 (require "lib/crypto/sig.scm")
-(require "lib/crypto/p256.scm")
+(require "lib/crypto/csr.scm")
 
 ;; --- OIDs ---
-(define oid-ecPublicKey       '(1 2 840 10045 2 1))
-(define oid-prime256v1        '(1 2 840 10045 3 1 7))
-(define oid-ecdsa-with-SHA256 '(1 2 840 10045 4 3 2))
+;; (the EC ones are in lib/crypto/csr.scm)
 (define oid-commonName        '(2 5 4 3))
 (define oid-subjectKeyId      '(2 5 29 14))
 (define oid-authorityKeyId    '(2 5 29 35))
@@ -80,28 +80,14 @@
             (ip-addr "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01"))
       (list (dns-name cn))))
 
-(define (spki pub)
-  (SEQ (SEQ (ber:OID oid-ecPublicKey) (ber:OID oid-prime256v1))
-       (BITSTRING pub)))
-
-;; RFC 5958 OneAsymmetricKey (PKCS#8) wrapping an RFC 5915 ECPrivateKey.
-(define (pkcs8 sk pub)
-  (SEQ (ber:INTEGER 0)
-       (SEQ (ber:OID oid-ecPublicKey) (ber:OID oid-prime256v1))
-       (OCTETSTRING
-        (asn1->ber
-         (SEQ (ber:INTEGER 1)
-              (OCTETSTRING sk)
-              (ber:CONTEXT 1 (list (BITSTRING pub))))))))
-
-(define (make-cert sk cn days RNG)
-  (let ((pub (p256-public-key sk))
+(define (make-cert curve sk cn days RNG)
+  (let ((pub (curve.public-key sk))
         (now (gettime/realtime))
         ;; a random 128-bit serial number.
         (serial (RNG 16))
         ;; RFC 7093: the key id may be a truncated SHA-256 of the key.
         (keyid (substring (sha256 pub) 0 20))
-        (alg (SEQ (ber:OID oid-ecdsa-with-SHA256)))
+        (alg (SEQ (ber:OID curve.sig-oid)))
         (tbs
          (SEQ (ber:CONTEXT 0 (list (ber:INTEGER 2)))              ;; v3
               (ber/uint serial)
@@ -110,7 +96,7 @@
               (SEQ (asn1-time (- now.sec 3600))                    ;; validity
                    (asn1-time (+ now.sec (* days 86400))))
               (cn-name cn)                                         ;; subject
-              (spki pub)
+              (ec-spki curve pub)
               (ber:CONTEXT
                3 (list
                   (SEQ
@@ -123,15 +109,8 @@
                    (extension oid-authorityKeyId #f (SEQ (ber:RAW (asn1class:ctxt) #f 0 keyid)))
                    )))))
         (tbs-der (asn1->ber tbs))
-        (sig (p256-sign tbs-der sk RNG)))
+        (sig (curve.sign tbs-der sk RNG)))
     (SEQ tbs alg (BITSTRING sig))))
-
-(define (write-pem path kind der mode)
-  (let ((file (file/open-write path #t mode)))
-    (for s (pem-write-gen (string-generator der) kind)
-      (file/write file s))
-    (file/flush file)
-    (file/close file)))
 
 (define program-options
   (makeopt
@@ -139,17 +118,19 @@
    (arg 'days (int 365))
    (arg 'key  (string "key.pem"))
    (arg 'cert (string "cert.pem"))
+   (arg 'curve (string "p256"))
    (flag 'k)
    (flag 'h)
    ))
 
 (define (usage)
-  (printf "generate a P-256 key and a self-signed certificate.\n\n"
+  (printf "generate a P-256 or P-384 key and a self-signed certificate.\n\n"
           "Usage: " sys.argv[0] "\n"
           "  [-cn localhost]   the host name (CN and subjectAltName)\n"
           "  [-days 365]       validity\n"
           "  [-key key.pem]    the private key (PKCS#8)\n"
           "  [-cert cert.pem]  the certificate\n"
+          "  [-curve p256]     the curve for a new key: p256 or p384\n"
           "  [-k]              keep the existing key, write only a new cert\n"
           "  [-h]              print this usage.\n")
   (%exit #f -1))
@@ -165,6 +146,7 @@
         (keyfile "key.pem")
         (certfile "cert.pem")
         (keep? #f)
+        (curve ec-p256)
         (RNG (urandom-make)))
     (when-maybe v (get-bool-opt opts 'h) (usage))
     (when-maybe v (get-bool-opt opts 'k) (set! keep? #t))
@@ -172,15 +154,21 @@
     (when-maybe v (get-int-opt opts 'days) (set! days v))
     (when-maybe v (get-string-opt opts 'key) (set! keyfile v))
     (when-maybe v (get-string-opt opts 'cert) (set! certfile v))
+    (when-maybe v (get-string-opt opts 'curve)
+      (set! curve (match v with
+                    "p256" -> ec-p256
+                    "p384" -> ec-p384
+                    _ -> (usage))))
     (let ((sk (if keep?
                   (match (read-skey keyfile) with
-                    (skey:p256 sk) -> sk
-                    _ -> (raise (:GenCert/NotAP256Key keyfile)))
-                  (p256-make-key RNG))))
+                    (skey:p256 sk) -> (begin (set! curve ec-p256) sk)
+                    (skey:p384 sk) -> (begin (set! curve ec-p384) sk)
+                    _ -> (raise (:GenCert/NotAnECKey keyfile)))
+                  (curve.make-key RNG))))
       (when (not keep?)
-        (write-pem keyfile "PRIVATE KEY" (asn1->ber (pkcs8 sk (p256-public-key sk))) #o600)
-        (printf "wrote " keyfile "\n"))
-      (write-pem certfile "CERTIFICATE" (asn1->ber (make-cert sk cn days RNG)) #o644)
+        (write-pem keyfile "PRIVATE KEY" (asn1->ber (ec-pkcs8 curve sk)) #o600)
+        (printf "wrote " keyfile " (" curve.name ")\n"))
+      (write-pem certfile "CERTIFICATE" (asn1->ber (make-cert curve sk cn days RNG)) #o644)
       (printf "wrote " certfile " for " cn ", valid for " (int days) " days\n")
       )))
 

@@ -10,9 +10,11 @@
 ;;  http://<name>/.well-known/acme-challenge/<token> with them (see
 ;;  serve -acme in demo/h2).
 ;;
-;; the account key and the certificate's key are P-256 keys, created
-;;  as needed and kept (PKCS#8 PEM).  with -days, nothing is done while
-;;  the existing certificate has more than that many days left.
+;; the account key is a P-256 key; the certificate's key is P-256 or
+;;  (with -curve p384) P-384.  both are created as needed and kept
+;;  (PKCS#8 PEM): an existing key file decides the certificate key's
+;;  curve.  with -days, nothing is done while the existing certificate
+;;  has more than that many days left.
 
 (require "lib/basis.scm")
 (require "lib/getopt.scm")
@@ -45,6 +47,7 @@
    (arg 'root (string ""))
    (arg 'account (string "account.key"))
    (arg 'key (string "key.pem"))
+   (arg 'curve (string "p256"))
    (arg 'cert (string "cert.pem"))
    (arg 'challenges (string ""))
    (arg 'email (string ""))
@@ -62,6 +65,7 @@
           "                     at http://<name>/.well-known/acme-challenge/\n"
           "  [-account <file>]  the account key [account.key], created if missing\n"
           "  [-key <file>]      the certificate's key [key.pem], created if missing\n"
+          "  [-curve <name>]    p256 or p384, for a new -key [p256]\n"
           "  [-cert <file>]     where to write the certificate chain [cert.pem]\n"
           "  [-days <n>]        do nothing if -cert is good for more than <n> days\n"
           "  [-email <addr>]    contact address for the account\n"
@@ -84,15 +88,31 @@
 
 ;; --- keys ---
 
-(define (load-or-make-key path RNG what)
+(define (curve-named name)
+  (match name with
+    "p256" -> ec-p256
+    "p384" -> ec-p384
+    _ -> (die (format "unknown curve " name ": use p256 or p384"))))
+
+;; -> {curve key}.  an existing key decides the curve; <curve>
+;;  is for a new one.
+(define (load-or-make-key path RNG what curve)
   (if (isfile? path)
       (match (read-skey path) with
-        (skey:p256 sk) -> sk
-        _ -> (die (format path ": not a P-256 key")))
-      (let ((sk (p256-make-key RNG)))
-        (write-pem path "PRIVATE KEY" (asn1->ber (p256-pkcs8 sk)) #o600)
-        (printf "created " what " " path "\n")
-        sk)))
+        (skey:p256 sk) -> {curve=ec-p256 key=sk}
+        (skey:p384 sk) -> {curve=ec-p384 key=sk}
+        _ -> (die (format path ": not a P-256 or P-384 key")))
+      (let ((sk (curve.make-key RNG)))
+        (write-pem path "PRIVATE KEY" (asn1->ber (ec-pkcs8 curve sk)) #o600)
+        (printf "created " what " " path " (" curve.name ")\n")
+        {curve=curve key=sk})))
+
+;; the account key: P-256 (ES256) only.
+(define (load-or-make-account-key path RNG)
+  (let ((k (load-or-make-key path RNG "account key" ec-p256)))
+    (if (string=? k.curve.name "P-256")
+        k.key
+        (die (format path ": the account key must be a P-256 key")))))
 
 ;; --- an ACME session ---
 
@@ -330,6 +350,7 @@
         (challenge-dir (str 'challenges ""))
         (cert-path (str 'cert "cert.pem"))
         (key-path (str 'key "key.pem"))
+        (curve (curve-named (str 'curve "p256")))
         (days (match (get-int-opt opts 'days) with (maybe:yes n) -> n _ -> 0))
         (now (let ((t (gettime/realtime))) t.sec)))
     (when (= 0 (string-length challenge-dir))
@@ -340,7 +361,7 @@
         (printf cert-path " is good for more than " (int days) " days: nothing to do.\n")
         (let ((RNG (urandom-make))
               (anchors (load-trust-anchors (str 'root "")))
-              (account-key (load-or-make-key (str 'account "account.key") RNG "account key"))
+              (account-key (load-or-make-account-key (str 'account "account.key") RNG))
               (acme (acme/make server anchors account-key RNG)))
           (acme.open)
           (acme.login (str 'email ""))
@@ -348,8 +369,8 @@
                 (order o.order))
             (when (not (string=? (json/get-string order "status") "ready"))
               (authorize acme order challenge-dir))
-            (let ((cert-key (load-or-make-key key-path RNG "certificate key"))
-                  (csr (p256-csr names cert-key RNG))
+            (let ((ck (load-or-make-key key-path RNG "certificate key" curve))
+                  (csr (ec-csr ck.curve names ck.key RNG))
                   (_ (acme.post-json (json/get-string order "finalize")
                                      (json:obj (list (:tuple "csr" (json:string (b64url-encode csr)))))))
                   (done (poll acme o.url '("pending" "ready" "processing"))))
@@ -363,9 +384,9 @@
                 ;; make sure it's what we asked for.
                 (match leaf.cert.pubkey.key with
                   (public-key:ec k _)
-                  -> (when (not (string=? k (p256-public-key cert-key)))
+                  -> (when (not (string=? k (ck.curve.public-key ck.key)))
                        (raise (:ACME/Error "certificate" "the certificate is for a different key")))
-                  _ -> (raise (:ACME/Error "certificate" "the certificate is not for a P-256 key")))
+                  _ -> (raise (:ACME/Error "certificate" (format "the certificate is not for a " ck.curve.name " key"))))
                 (for-list name names
                   (when (not (x509-valid-for-host? leaf.cert name))
                     (raise (:ACME/Error "certificate" (format "the certificate doesn't name " name)))))

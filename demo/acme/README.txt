@@ -3,7 +3,7 @@ acme: get certificates from Let's Encrypt (or any ACME CA)
 
 A small ACME (RFC 8555) client, using http-01 challenges.  It uses
 only Irken's own TLS 1.3 client, HTTP/2 or HTTP/1.1, JSON, and P-256
-ECDSA: no openssl, no certbot.
+and P-384 ECDSA: no openssl, no certbot.
 
 $ self/compile demo/acme/acme.scm
 
@@ -30,6 +30,7 @@ Options
   -account <file>    the ACME account key [account.key]: created on first use
   -key <file>        the certificate's key [key.pem]: created if missing,
                      and kept across renewals
+  -curve <name>      p256 or p384: the curve for a new -key [p256]
   -cert <file>       where to write the certificate chain [cert.pem]
   -days <n>          do nothing if -cert names all the names and is good for
                      more than <n> days: for running from cron
@@ -41,8 +42,10 @@ Options
                      with pebble)
   -v                 print the protocol exchange
 
-Keys are P-256, in PKCS#8 PEM files (mode 0600), as read-skey (and
-openssl) read them.  The first name is used as the certificate's CN;
+Keys are in PKCS#8 PEM files (mode 0600), as read-skey (and openssl)
+read them.  The account key is P-256 (ES256).  The certificate's key
+is P-256, or P-384 with -curve p384; an existing -key file keeps its
+own curve, whatever -curve says.  The first name is used as the certificate's CN;
 all the names go in subjectAltName.
 
 Try -staging first: Let's Encrypt's production server has rate limits,
