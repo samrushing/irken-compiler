@@ -476,12 +476,19 @@
 		   (vars-get-flag name VFLAG-FREEREF))
 		 names))))
 
+;; a variable never assigned with set!: its function is known.  (one
+    ;;  that is assigned can hold another function by the time of the call.)
+    (define (never-assigned? name)
+      (let ((var (vars-get-var name)))
+        (= 0 var.sets)))
+
     (define (safe-for-tr-call exp fun)
       (match fun with
 	(node:varref name)
 	-> (and (node-get-flag exp NFLAG-RECURSIVE)
 		(eq? name (car current-funs))
 		(not (vars-get-flag (car current-funs) VFLAG-ESCAPES))
+		(never-assigned? name)
 		)
 	_ -> #f))
 
@@ -503,7 +510,8 @@
 	       (let ((gen-invoke (if tail? gen-tail gen-invoke))
 		     (mname (match (noderec->t fun) with
 			     (node:varref name)
-			     -> (if (vars-get-flag name VFLAG-FUNCTION)
+			     -> (if (and (vars-get-flag name VFLAG-FUNCTION)
+					 (never-assigned? name))
 				    (maybe:yes name)
 				    (maybe:no))
 			     _ -> (maybe:no))))
