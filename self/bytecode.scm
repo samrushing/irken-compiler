@@ -311,7 +311,7 @@
       (sexp:symbol 'long _)                 -> 53
       (sexp:symbol 'longlong _)             -> 54
       sexp
-      -> (+ 55 (cmap/add sizeoff-map sexp))
+      -> (+ 55 (cmap/add sizeoff-map (sexp-no-src sexp)))
       )
 
     (define (emit-primop name parm type args k)
@@ -901,16 +901,40 @@
 
     (define sizeoff-prims '(%malloc '%halloc %c-aref %c-sref))
 
+    ;; a primop with no type parameter has #f there.  (this was
+    ;;  (eq? parm (sexp:bool #f)), which worked while that was a shared
+    ;;  constant; since every sexp carries a source location it's a fresh
+    ;;  object, eq? to nothing, and #f went into the VM's sizeoff table,
+    ;;  where the runtime failed on it: (:SexpRefError "#f").)
+    (define no-sizeoff-type?
+      (sexp:bool #f _) -> #t
+      _                -> #f)
+
+    ;; the sizeoff table is keyed by type and field references, the same
+    ;;  wherever they're written: compare them without source locations.
+    (define sexp-no-src
+      (sexp:list l _)     -> (sexp:list (map sexp-no-src l) null-src)
+      (sexp:vector l _)   -> (sexp:vector (map sexp-no-src l) null-src)
+      (sexp:record fl _)  -> (sexp:record (map (lambda (f) (match f with (field:t n v _) -> (field:t n (sexp-no-src v) null-src))) fl) null-src)
+      (sexp:attr b n _)   -> (sexp:attr (sexp-no-src b) n null-src)
+      (sexp:symbol s _)   -> (sexp:symbol s null-src)
+      (sexp:string s _)   -> (sexp:string s null-src)
+      (sexp:char c _)     -> (sexp:char c null-src)
+      (sexp:bool b _)     -> (sexp:bool b null-src)
+      (sexp:int n _)      -> (sexp:int n null-src)
+      (sexp:undef _)      -> (sexp:undef null-src)
+      (sexp:cons d a _)   -> (sexp:cons d a null-src))
+
     (define (find-sizeoff-prims cps)
       (walk-insns
        (lambda (insn depth)
          (match insn with
            (insn:primop name parm _ _ _)
-           -> (if (and (member-eq? name sizeoff-prims) (not (eq? parm (sexp:bool #f null-src))))
+           -> (if (and (member-eq? name sizeoff-prims) (not (no-sizeoff-type? parm)))
                   (let ((sindex (get-sizeoff parm)))
                     ;;(printf "find-sizeoff-prims parm = " (repr parm) " sindex = " (int sindex) "\n")
                     (if (not (< sindex 55))
-                        (cmap/add sizeoff-map parm)
+                        (cmap/add sizeoff-map (sexp-no-src parm))
                         0))
                   0)
            _ -> 0))
