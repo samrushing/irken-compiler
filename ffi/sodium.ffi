@@ -4,7 +4,12 @@
  (includes "sodium.h")
  (cflags (%platform Darwin "-I/opt/homebrew/include" else "-I/usr/local/include"))
  (lflags (%platform Darwin "-L/opt/homebrew/lib -lsodium" else "-L/usr/local/lib -lsodium"))
- (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so.23"))
+ ;; "libsodium.so" (no version) is the symlink the development package
+ ;;  installs along with the headers that genffi needs, so it names the
+ ;;  library those headers came from.  (a versioned name like
+ ;;  libsodium.so.26 follows the ABI, not the release: 1.0.18 is .so.23,
+ ;;  1.0.22 is .so.26.)
+ (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so"))
  (constants crypto_hash_sha256_BYTES crypto_hash_sha512_BYTES
             crypto_pwhash_SALTBYTES crypto_pwhash_BYTES_MIN
             crypto_pwhash_OPSLIMIT_INTERACTIVE

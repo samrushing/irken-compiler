@@ -8,7 +8,8 @@
  (includes "sodium.h")
  (cflags (%platform Darwin "-I/opt/homebrew/include" else "-I/usr/local/include"))
  (lflags (%platform Darwin "-L/opt/homebrew/lib -lsodium" else "-L/usr/local/lib -lsodium"))
- (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so.26"))
+ ;; (see ffi/sodium.ffi about the dll name.)
+ (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so"))
  (constants crypto_kem_mlkem768_PUBLICKEYBYTES
             crypto_kem_mlkem768_SECRETKEYBYTES
             crypto_kem_mlkem768_CIPHERTEXTBYTES
