@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 # what the bootstrap generates.
-PLATFORM_FFIS = ['posix', 'socket', 'kqueue', 'epoll', 'sodium', 'zlib', 'dl', 'p256_ecdsa', 'p384_ecdsa']
+PLATFORM_FFIS = ['posix', 'socket', 'kqueue', 'epoll', 'sodium', 'zlib', 'dl', 'p256_ecdsa', 'p384_ecdsa', 'sodium_mlkem']
 # the bootstrap fails without these.
 REQUIRED = ('posix',)
 

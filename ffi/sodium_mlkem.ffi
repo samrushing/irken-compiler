@@ -1,0 +1,26 @@
+;; -*- Mode: Irken -*-
+
+;; ML-KEM-768 (FIPS 203) from libsodium, which has it from version
+;;  1.0.22.  it's apart from ffi/sodium.ffi so that an older libsodium
+;;  still has that interface.  (lib/crypto/mlkem.scm)
+
+(sodium_mlkem
+ (includes "sodium.h")
+ (cflags (%platform Darwin "-I/opt/homebrew/include" else "-I/usr/local/include"))
+ (lflags (%platform Darwin "-L/opt/homebrew/lib -lsodium" else "-L/usr/local/lib -lsodium"))
+ (dll    (%platform Darwin "/opt/homebrew/lib/libsodium.dylib" else "libsodium.so.26"))
+ (constants crypto_kem_mlkem768_PUBLICKEYBYTES
+            crypto_kem_mlkem768_SECRETKEYBYTES
+            crypto_kem_mlkem768_CIPHERTEXTBYTES
+            crypto_kem_mlkem768_SHAREDSECRETBYTES
+            crypto_kem_mlkem768_SEEDBYTES)
+ (structs)
+ (sigs
+  sodium_init
+  crypto_kem_mlkem768_keypair
+  crypto_kem_mlkem768_seed_keypair
+  crypto_kem_mlkem768_enc
+  crypto_kem_mlkem768_enc_deterministic
+  crypto_kem_mlkem768_dec
+  )
+ )
