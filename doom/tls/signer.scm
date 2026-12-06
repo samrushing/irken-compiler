@@ -10,8 +10,9 @@
 
 ;; for p256, for now.
 ;;(require "lib/crypto/bearssl.scm")
-;; p256_ecdsa (based on fiat-crypto)
+;; p256_ecdsa and p384_ecdsa (based on fiat-crypto)
 (require "lib/crypto/p256.scm")
+(require "lib/crypto/p384.scm")
 
 ;; these objects are responsible for signing with the cert's private key.
 
@@ -41,10 +42,17 @@
   {sign=sign sigalg=(sigalg:ecdsa-secp256r1-sha256)}
   )
 
+;; (p384-sign hashes with SHA-384, as ecdsa_secp384r1_sha384 requires.)
+(define (make-p384-signer skey)
+  (define (sign tbs RNG) (p384-sign tbs skey RNG))
+  {sign=sign sigalg=(sigalg:ecdsa-secp384r1-sha384)}
+  )
+
 (define make-signer
   (skey:rsa skey)     -> (make-rsassa-pss-rsae-sha256-signer skey)
   (skey:ed25519 skey) -> (make-ed25519-signer skey)
 ;;  (skey:ed448 skey)   -> (make-ed448-signer skey)
   (skey:p256 skey)    -> (make-p256-signer skey)
+  (skey:p384 skey)    -> (make-p384-signer skey)
   )
 

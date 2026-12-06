@@ -5,6 +5,7 @@
 (require "lib/crypto/sodium.scm")
 (require "lib/asn1/ber.scm")
 (require "lib/crypto/p256.scm")
+(require "lib/crypto/p384.scm")
 (require "lib/urandom.scm")
 
 ;;(require "lib/crypto/decaf.scm")
@@ -36,6 +37,21 @@
     {gen=gen get-pub=get-pub gen-shared=gen-shared size=65 group=(named-group:secp256r1)}
     ))
 
+;; secp384r1: the same, with 97-byte points and a 48-byte secret.
+(define (make-p384-kex)
+  (let ((sk "")
+        (pk ""))
+    (define (gen)
+      (set! sk (p384-make-key (urandom-make)))
+      (set! pk (p384-public-key sk)))
+    (define (get-pub) pk)
+    (define (gen-shared pk1)
+      (match (p384-ecdh sk pk1) with
+        (maybe:yes secret) -> secret
+        (maybe:no) -> (raise (:TLS/Alert (tls-alert-desc:illegal-parameter) "bad secp384r1 key share"))))
+    {gen=gen get-pub=get-pub gen-shared=gen-shared size=97 group=(named-group:secp384r1)}
+    ))
+
 ;; ED448
 ;; (define (make-x448-kex)
 ;;   (let ((key {sk="" pk=""}))
@@ -50,6 +66,7 @@
 (define make-kex
   (named-group:x25519)    -> (make-x25519-kex)
   (named-group:secp256r1) -> (make-p256-kex)
+  (named-group:secp384r1) -> (make-p384-kex)
 ;; ED448
 ;;  (named-group:x448)   -> (make-x448-kex)
   group                -> (raise (:TLS/Fatal (tls-alert-desc:hsk-failure) "no shared kex"))

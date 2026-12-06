@@ -135,6 +135,7 @@
 
 (define key-matches?
   (skey:p256 sk)     (public-key:ec k _)     -> (string=? (p256-public-key sk) k)
+  (skey:p384 sk)     (public-key:ec k _)     -> (string=? (p384-public-key sk) k)
   (skey:ed25519 sd)  (public-key:ed25519 pk) -> (let (((sk pk0) (ed25519-seed-to-keypair sd)))
                                                   (string=? pk0 pk))
   (skey:rsa r)       (public-key:rsa n e)    -> (big= r.n n)

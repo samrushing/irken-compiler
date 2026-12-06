@@ -8,14 +8,15 @@
 ;; X25519, X448
 ;;
 ;; supported signature algorithms (i.e., cert key types):
-;; RSA (currently unsafe & slow), Ed25519, Ed448, ecdsa-secp256r1-sha256
+;; RSA (currently unsafe & slow), Ed25519, Ed448, ecdsa-secp256r1-sha256,
+;; ecdsa-secp384r1-sha384
 ;;
 ;; supported cipher suites:
 ;; chacha20-poly1305-sha256, aes-256-gcm-sha384
 ;;
 ;; for now, using only libsodium and our own bignum RSA (needs blinding!).
 ;; until ed448 is added to libsodium, use libdecaf.
-;; for ECDSA: p256_ecdsa using fiat-crypto generated code.
+;; for ECDSA: p256_ecdsa and p384_ecdsa, using fiat-crypto generated code.
 ;;
 ;; TODO:
 ;;  * HelloRetryRequest [in progress]
@@ -42,6 +43,7 @@
 
 (define kex-priority-list
   (list (named-group:x25519)
+        (named-group:secp384r1)
 	;; ED448
         ;; (named-group:x448)
 	))

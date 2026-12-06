@@ -46,6 +46,7 @@
 ;; ED448
 ;;  (:ed448 string)
   (:p256 string)
+  (:p384 string)
   )
 
 (define decode-pkcs8
@@ -100,6 +101,7 @@
 ;; ED448
 ;;      (1 3 101 113)          -> (skey:ed448 (decode-eddsa-skey (ber->asn1 encapsulated)))
       (1 2 840 10045 3 1 7)  -> (skey:p256 encapsulated) ;; not encapsulated
+      (1 3 132 0 34)         -> (skey:p384 encapsulated) ;; secp384r1, likewise
       _                      -> (raise (:SIG/UnsupportedPrivateKey oid))
       )))
 
