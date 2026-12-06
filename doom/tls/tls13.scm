@@ -58,7 +58,30 @@
 ;;     certs to _detect_ that situation.  [as a user, this is an infuriating issue]
 ;;     it should be possible to scan the chain just using fingerprints.
 
+;; ALPN: a chooser is given the client's protocols ((maybe:no) if it
+;;  sent no ALPN extension) and returns the one to use: (maybe:yes p),
+;;  or (maybe:no) to refuse the connection.  "" means no protocol (no
+;;  ALPN in our reply).  a protocol the client didn't list isn't sent
+;;  back, but the server still knows it chose it (get-alpn): e.g.
+;;  HTTP/1.1 for a client with no ALPN at all.
+;;
+;; (alpn-chooser alpns): the first of <alpns> the client offers; with
+;;  no <alpns>, ALPN is ignored.
+(define (alpn-chooser alpns)
+  (lambda (mclient)
+    (match alpns mclient with
+      () _ -> (maybe:yes "")
+      _ (maybe:no) -> (maybe:no)
+      _ (maybe:yes client)
+      -> (let loop ((alpns alpns))
+           (match alpns with
+             () -> (maybe:no)
+             (alpn . rest) -> (if (member? alpn client string=?) (maybe:yes alpn) (loop rest)))))))
+
 (define (tls13/make-channel sockfun certs skey alpns)
+  (tls13/make-channel* sockfun certs skey (alpn-chooser alpns)))
+
+(define (tls13/make-channel* sockfun certs skey choose-alpn)
 
   (let ((sock (sockfun 8192 8192)) ;; given the 'natural' size of records, should these
         (ibuf (buffer/make 8192))  ;; be 16k instead?
@@ -76,7 +99,8 @@
         (extensions-to-push (list:nil))
         (pkts-to-push (list:nil))
         (ksched (keysched/make sha256-hash aead-chacha20poly1305 #x304))
-        (alert-desc (maybe:no)))
+        (alert-desc (maybe:no))
+        (selected-alpn ""))
 
     (define (set-state! new)
       ;; (printf "[" (bold (int *thread-id*)) "." (sym (tls-state->name new)) "]\n")
@@ -132,18 +156,21 @@
         ))
 
     (define (find-alpn ch)
-      (match (find-extension 'alpn ch.exts) with
-        (maybe:yes (tlsext:alpn client-alpns))
-        -> (let loop ((salpns alpns))
-             (match salpns with
-               () -> (raise (:TLS/Alert (tls-alert-desc:no-application-protocol) "no matching ALPN"))
-               (alpn . rest)
-               -> (if (member? alpn client-alpns string=?)
-                      (push! extensions-to-push (tlsext:alpn (list alpn)))
-                      (loop rest))))
-        ;; XXX should this be a policy decision?
-        _ -> (raise (:TLS/Alert (tls-alert-desc:no-application-protocol) "no ALPN extension present"))
-        ))
+      (let ((mclient (match (find-extension 'alpn ch.exts) with
+                       (maybe:yes (tlsext:alpn client-alpns)) -> (maybe:yes client-alpns)
+                       _ -> (maybe:no))))
+        (match (choose-alpn mclient) mclient with
+          (maybe:no) (maybe:no)
+          -> (raise (:TLS/Alert (tls-alert-desc:no-application-protocol) "no ALPN extension present"))
+          (maybe:no) (maybe:yes _)
+          -> (raise (:TLS/Alert (tls-alert-desc:no-application-protocol) "no matching ALPN"))
+          (maybe:yes alpn) (maybe:yes client-alpns)
+          -> (begin
+               (set! selected-alpn alpn)
+               (when (member? alpn client-alpns string=?)
+                 (push! extensions-to-push (tlsext:alpn (list alpn)))))
+          (maybe:yes alpn) (maybe:no)
+          -> (set! selected-alpn alpn))))
 
     (define (find-maxfraglen ch)
       (when-maybe ext (find-extension 'maxfraglen ch.exts)
@@ -194,8 +221,7 @@
                (send-hello-retry-request version ch))
               (else
                (find-maxfraglen ch)
-               (when (not (null? alpns))
-                 (find-alpn ch))
+               (find-alpn ch)
                (set-state! (tls-state:rcvch))
                (send-server-hello pkt ch version)
                ))
@@ -462,9 +488,11 @@
      )
     except
     EXN -> (begin (sock.close) (raise EXN)))
+    ;; a failed handshake: the alert (if any), and what we learned of
+    ;;  the client (its ClientHello, if we got that far).
     (when (not (eq? state (tls-state:cnctd)))
       (sock.close)
-      (raise (:TLS/Failed alert-desc)))
+      (raise (:TLS/Failed alert-desc (sexp (sym 'tls-info) (sexp1 'protocol (reverse info))))))
     ;; return our doom-tls-socket object
     {recv       = sock/recv
      recv-exact = sock/recv-exact
@@ -473,6 +501,8 @@
      close      = sock/close
      get-fd     = sock/get-fd
      get-info   = sock/get-info
+     ;; the application protocol chosen with ALPN ("" if none)
+     get-alpn   = (lambda () selected-alpn)
      set-closed = sock/set-closed
      }
     ))
